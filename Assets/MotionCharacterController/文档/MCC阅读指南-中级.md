@@ -44,13 +44,15 @@ Cursor 点 Markdown 链接有坑，本文链接已按下面规则写：
 ```text
 Core
 ├── Public/Interface     S  IMccMotorService IMcc IMover
-├── Data/Config          D  MccConfig
+├── Public/Attribute     S  MmAttribute_XXX（零 Odin 依赖）
+├── Data/Config          D  MccConfig（纯物理内核配置）
 ├── Data/Runtime         D  Context Reports
 ├── Calculator           C  几何 折线投影
 ├── Executor/Movement    E  CollisionMove Step
 ├── Executor/Grounding   E  Grounding HitStability
 ├── Executor/Interaction E  Platform Rigidbody
-├── Executor             E  MccSystem MccPhysicsMover
+├── Executor             E  MccSystem
+├── MccPhysicsMover.cs   E  移动平台刚体驱动与插值
 └── MotionCC.cs          Service
 ```
 
@@ -112,12 +114,12 @@ Core
 
 **MCC 怎么解决**
 
-- 接口：[IMcc.cs:37 UpdateVelocity](Assets/MotionCharacterController/Scripts/Core/Public/Interface/IMcc.cs) / [IMcc.cs:30 UpdateRotation](Assets/MotionCharacterController/Scripts/Core/Public/Interface/IMcc.cs)
-- 调用：[MotionCC.cs:165 UpdatePhase2](Assets/MotionCharacterController/Scripts/Core/MotionCC.cs)
-- 示例：[PlayerController.cs:49 UpdateVelocity](Assets/MotionCharacterController/Scripts/MccStandPlayerController/PlayerController.cs)  
-  跳：[PlayerController.cs:84](Assets/MotionCharacterController/Scripts/MccStandPlayerController/PlayerController.cs) → [MotionCC.Function.cs:56 ForceUnground](Assets/MotionCharacterController/Scripts/Core/MotionCC.Function.cs)
-- 输入：[MotionCC.cs:99 Update](Assets/MotionCharacterController/Scripts/Core/MotionCC.cs) → [PlayerController.cs:24 InputVectorUpdate](Assets/MotionCharacterController/Scripts/MccStandPlayerController/PlayerController.cs)
-- 参数：[MccConfig.Field.cs:16 移动跳跃](Assets/MotionCharacterController/Scripts/Core/Data/Config/MccConfig.Field.cs)
+- 接口：[IMcc.cs UpdateVelocity](Assets/MotionCharacterController/Scripts/Core/Public/Interface/IMcc.cs) / [IMcc.cs UpdateRotation](Assets/MotionCharacterController/Scripts/Core/Public/Interface/IMcc.cs)
+- 调用：[MotionCC.cs UpdatePhase2](Assets/MotionCharacterController/Scripts/Core/MotionCC.cs)
+- 示例：[PlayerController.cs UpdateVelocity](Assets/MotionCharacterController/Scripts/Sample/NormalSample/PlayerController.cs)  
+  跳：[PlayerController.cs](Assets/MotionCharacterController/Scripts/Sample/NormalSample/PlayerController.cs) → [MotionCC.Function.cs ForceUnground](Assets/MotionCharacterController/Scripts/Core/MotionCC.Function.cs)
+- 输入（已与内核解耦）：[ISampleCharacterInputSource.cs](Assets/MotionCharacterController/Scripts/Sample/Input/ISampleCharacterInputSource.cs) → [SampleKeyboardInputSource.cs](Assets/MotionCharacterController/Scripts/Sample/Input/SampleKeyboardInputSource.cs) → 上层控制器 `Update` 独立采样
+- 参数（已从 MccConfig 拆分）：[SampleMovementConfig.cs](Assets/MotionCharacterController/Scripts/Sample/Config/SampleMovementConfig.cs)
 
 ---
 
@@ -210,10 +212,10 @@ Core
 **MCC 怎么解决**
 
 - 配置：[MccConfig.Field.cs:72 InteractionType](Assets/MotionCharacterController/Scripts/Core/Data/Config/MccConfig.Field.cs) / [MccConfig.Field.cs:75 Mass](Assets/MotionCharacterController/Scripts/Core/Data/Config/MccConfig.Field.cs)
-- 滑动记账：[CollisionMoveExecutor.cs:312](Assets/MotionCharacterController/Scripts/Core/Executor/Movement/CollisionMoveExecutor.cs) → [RigidbodyExecutor.cs:36 StoreHit](Assets/MotionCharacterController/Scripts/Core/Executor/Interaction/RigidbodyExecutor.cs)
-- 帧末：[RigidbodyExecutor.cs:58 ProcessVelocityForHits](Assets/MotionCharacterController/Scripts/Core/Executor/Interaction/RigidbodyExecutor.cs) / [RigidbodyExecutor.cs:100 ResolveMassRatio](Assets/MotionCharacterController/Scripts/Core/Executor/Interaction/RigidbodyExecutor.cs)
-- 清空：[MotionCC.cs:126 Clear](Assets/MotionCharacterController/Scripts/Core/MotionCC.cs)
-- Kinematic 过滤：[MccMotorContext.cs:248](Assets/MotionCharacterController/Scripts/Core/Data/Runtime/MccMotorContext.cs)
+- 滑动记账：[CollisionMoveExecutor.cs](Assets/MotionCharacterController/Scripts/Core/Executor/Movement/CollisionMoveExecutor.cs) → [RigidbodyExecutor.cs StoreHit](Assets/MotionCharacterController/Scripts/Core/Executor/Interaction/RigidbodyExecutor.cs)
+- 帧末：[RigidbodyExecutor.cs ProcessVelocityForHits](Assets/MotionCharacterController/Scripts/Core/Executor/Interaction/RigidbodyExecutor.cs)（含 `None` 早退与同帧去重） / [RigidbodyExecutor.cs ResolveMassRatio](Assets/MotionCharacterController/Scripts/Core/Executor/Interaction/RigidbodyExecutor.cs)
+- 清空：[MotionCC.cs Clear](Assets/MotionCharacterController/Scripts/Core/MotionCC.cs)
+- 碰撞校验：[MccMotorContext.cs IsColliderValidForCollisions](Assets/MotionCharacterController/Scripts/Core/Data/Runtime/MccMotorContext.cs)（动态刚体均参与扫掠与接地）
 
 ---
 
@@ -227,10 +229,12 @@ Core
 **MCC 怎么解决**
 
 ```text
-平台 VelocityUpdate（只算速度）
+平台 PreSimulationTick + VelocityUpdate（只算速度）
   → 角色 Phase1 附着 Move
-  → 平台 CommitMovement
+  → 平台 ApplySimulationPose（刷新物理扫掠位姿）
   → 角色 Phase2 自己走
+  → 平台 CommitMovement + 角色 CommitSimulation
+  → LateUpdate 同步插值
 ```
 
 - 平台算速：[MccPhysicsMover.cs:72 VelocityUpdate](Assets/MotionCharacterController/Scripts/Core/Executor/MccPhysicsMover.cs) / [IMover.cs:7](Assets/MotionCharacterController/Scripts/Core/Public/Interface/IMover.cs)
