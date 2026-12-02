@@ -57,7 +57,8 @@ namespace MotionCharacterController
         /// <param name="deltaTime">时间差</param>
         public void ProcessVelocityForHits(ref Vector3 velocity, float deltaTime)
         {
-            if (!context.Config.interactiveRigidbodyHandling)
+            if (!context.Config.interactiveRigidbodyHandling
+                || context.Config.rigidbodyInteractionType == RigidbodyInteractionType.None)
             {
                 return;
             }
@@ -65,18 +66,20 @@ namespace MotionCharacterController
             for (int i = 0; i < hitCount; i++)
             {
                 RigidbodyProjectionHit hit = hitArray[i];
-                if (hit.Rigidbody == null || hit.Rigidbody == context.AttachedRigidbody)
+                if (hit.Rigidbody == null
+                    || hit.Rigidbody == context.AttachedRigidbody
+                    || HasProcessedRigidbody(i, hit.Rigidbody))
                 {
                     continue;
                 }
 
                 bool dynamicBody = !hit.Rigidbody.isKinematic;
-                float characterToBodyMassRatio = ResolveMassRatio(hit.Rigidbody, dynamicBody);
                 if (!dynamicBody)
                 {
                     continue;
                 }
 
+                float characterToBodyMassRatio = ResolveMassRatio(hit.Rigidbody, dynamicBody);
                 Vector3 bodyVelocity = hit.Rigidbody.linearVelocity;
                 ComputeCollisionResolution(
                     hit.EffectiveHitNormal,
@@ -89,6 +92,25 @@ namespace MotionCharacterController
                 velocity += characterVelocityChange;
                 hit.Rigidbody.AddForceAtPosition(bodyVelocityChange, hit.HitPoint, ForceMode.VelocityChange);
             }
+        }
+
+        /// <summary>
+        /// 检查本帧是否已结算过同一刚体 避免多轮扫掠重复施加冲量
+        /// </summary>
+        /// <param name="currentIndex">当前下标</param>
+        /// <param name="body">目标刚体</param>
+        /// <returns>是否已处理</returns>
+        private bool HasProcessedRigidbody(int currentIndex, Rigidbody body)
+        {
+            for (int i = 0; i < currentIndex; i++)
+            {
+                if (hitArray[i].Rigidbody == body)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

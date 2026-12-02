@@ -18,13 +18,13 @@ namespace MotionCharacterController.Samples.Fsm
         /// <param name="speedScale">速度倍率</param>
         public static void ApplyStableGroundMove(
             MotionCC motion,
+            SampleMovementConfig movementConfig,
             ref Vector3 currentVelocity,
             Vector3 moveInput,
             float deltaTime,
             bool hasMoveInput,
             float speedScale = 1f)
         {
-            MccConfig config = motion.Config;
             Vector3 up = motion.CharacterUp;
 
             currentVelocity = motion.GetDirectionTangentToSurface(
@@ -40,19 +40,20 @@ namespace MotionCharacterController.Samples.Fsm
                                               motion.GroundingStatus.GroundNormal,
                                               inputRight).normalized
                                           * moveInput.magnitude;
-                targetVelocity = reorientedInput * (config.moveSpeed * speedScale);
+                targetVelocity = reorientedInput * (movementConfig.moveSpeed * speedScale);
             }
 
             currentVelocity = Vector3.Lerp(
                 currentVelocity,
                 targetVelocity,
-                1f - Mathf.Exp(-config.stableMovementSharpness * deltaTime));
+                1f - Mathf.Exp(-movementConfig.stableMovementSharpness * deltaTime));
         }
 
         /// <summary>
         /// 空中加速重力与阻力
         /// </summary>
         /// <param name="motion">马达</param>
+        /// <param name="movementConfig">玩法移动配置</param>
         /// <param name="currentVelocity">当前速度</param>
         /// <param name="moveInput">世界空间平面输入</param>
         /// <param name="deltaTime">时间差</param>
@@ -60,20 +61,20 @@ namespace MotionCharacterController.Samples.Fsm
         /// <param name="speedScale">速度倍率</param>
         public static void ApplyAirMove(
             MotionCC motion,
+            SampleMovementConfig movementConfig,
             ref Vector3 currentVelocity,
             Vector3 moveInput,
             float deltaTime,
             bool hasMoveInput,
             float speedScale = 1f)
         {
-            MccConfig config = motion.Config;
             Vector3 up = motion.CharacterUp;
 
             if (hasMoveInput)
             {
-                Vector3 addedVelocity = moveInput * config.AirAcceleration * deltaTime;
+                Vector3 addedVelocity = moveInput * movementConfig.airAcceleration * deltaTime;
                 Vector3 currentPlanarVelocity = Vector3.ProjectOnPlane(currentVelocity, up);
-                float airSpeedLimit = config.maxAirMoveSpeed * speedScale;
+                float airSpeedLimit = movementConfig.maxAirMoveSpeed * speedScale;
 
                 if (currentPlanarVelocity.magnitude < airSpeedLimit)
                 {
@@ -92,21 +93,21 @@ namespace MotionCharacterController.Samples.Fsm
                 currentVelocity += addedVelocity;
             }
 
-            currentVelocity += up * config.gravity * deltaTime;
-            currentVelocity *= 1f / (1f + config.airDrag * deltaTime);
+            currentVelocity += up * movementConfig.gravity * deltaTime;
+            currentVelocity *= 1f / (1f + movementConfig.airDrag * deltaTime);
         }
 
         /// <summary>
         /// 施加跳跃冲量
         /// </summary>
         /// <param name="motion">马达</param>
+        /// <param name="movementConfig">玩法移动配置</param>
         /// <param name="currentVelocity">当前速度</param>
-        public static void ApplyJumpImpulse(MotionCC motion, ref Vector3 currentVelocity)
+        public static void ApplyJumpImpulse(MotionCC motion, SampleMovementConfig movementConfig, ref Vector3 currentVelocity)
         {
             Vector3 up = motion.CharacterUp;
             motion.ForceUnground();
-            currentVelocity += (up * motion.Config.jumpSpeed) - Vector3.Project(currentVelocity, up);
-            motion.ConsumeJumpRequest();
+            currentVelocity += (up * movementConfig.jumpSpeed) - Vector3.Project(currentVelocity, up);
         }
 
         /// <summary>

@@ -14,14 +14,40 @@ namespace MotionCharacterController
         public static bool AutoSimulation = true;
 
         private static float interpolationStartTime;
-        private static float interpolationDeltaTime = 0.02f;
+        private static float interpolationDeltaTime;
+        private static bool autoSimulationConflictWarned;
 
         public static readonly List<MotionCC> Characters = new List<MotionCC>(32);
         public static readonly List<MccPhysicsMover> Movers = new List<MccPhysicsMover>(16);
 
+        private static readonly List<MotionCC> simulationCharacters = new List<MotionCC>(32);
+        private static readonly List<MccPhysicsMover> simulationMovers = new List<MccPhysicsMover>(16);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            instance = null;
+            AutoSimulation = true;
+            interpolationStartTime = 0f;
+            interpolationDeltaTime = 0f;
+            autoSimulationConflictWarned = false;
+            Characters.Clear();
+            Movers.Clear();
+            simulationCharacters.Clear();
+            simulationMovers.Clear();
+        }
+
         private void Awake()
         {
             instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (instance == this)
+            {
+                instance = null;
+            }
         }
 
         private void FixedUpdate()
@@ -36,15 +62,31 @@ namespace MotionCharacterController
 
         private void LateUpdate()
         {
-            if (!ShouldInterpolate())
+            if (!AnyCharacterInterpolates(Characters))
             {
                 return;
             }
 
-            float factor = Mathf.Clamp01((Time.time - interpolationStartTime) / interpolationDeltaTime);
+            float factor = interpolationDeltaTime > 0f
+                ? Mathf.Clamp01((Time.time - interpolationStartTime) / interpolationDeltaTime)
+                : 1f;
+
             for (int i = 0; i < Characters.Count; i++)
             {
-                Characters[i].InterpolationUpdate(factor);
+                MotionCC character = Characters[i];
+                if (character != null && character.isActiveAndEnabled && character.Config.interpolate)
+                {
+                    character.InterpolationUpdate(factor);
+                }
+            }
+
+            for (int i = 0; i < Movers.Count; i++)
+            {
+                MccPhysicsMover mover = Movers[i];
+                if (mover != null && mover.isActiveAndEnabled)
+                {
+                    mover.InterpolationUpdate(factor);
+                }
             }
         }
 
@@ -54,40 +96,89 @@ namespace MotionCharacterController
         /// <param name="deltaTime">时间差</param>
         public static void Simulate(float deltaTime)
         {
+            if (deltaTime <= 0f)
+            {
+                return;
+            }
+
             CreatMccSystem();
-            bool interpolate = ShouldInterpolate();
+            CaptureSimulationSnapshots();
 
-            for (int i = 0; i < Characters.Count; i++)
+            try
             {
-                Characters[i].PreSimulationTick(deltaTime);
+                bool anyCharacterInterpolates = AnyCharacterInterpolates(simulationCharacters);
+
+                for (int i = 0; i < simulationCharacters.Count; i++)
+                {
+                    MotionCC character = simulationCharacters[i];
+                    if (character != null && character.isActiveAndEnabled)
+                    {
+                        character.PreSimulationTick(character.Config.interpolate);
+                    }
+                }
+
+                for (int i = 0; i < simulationMovers.Count; i++)
+                {
+                    MccPhysicsMover mover = simulationMovers[i];
+                    if (mover != null && mover.isActiveAndEnabled)
+                    {
+                        mover.PreSimulationTick(anyCharacterInterpolates);
+                        mover.VelocityUpdate(deltaTime);
+                    }
+                }
+
+                for (int i = 0; i < simulationCharacters.Count; i++)
+                {
+                    MotionCC character = simulationCharacters[i];
+                    if (character != null && character.isActiveAndEnabled)
+                    {
+                        character.UpdatePhase1(deltaTime);
+                    }
+                }
+
+                for (int i = 0; i < simulationMovers.Count; i++)
+                {
+                    MccPhysicsMover mover = simulationMovers[i];
+                    if (mover != null && mover.isActiveAndEnabled)
+                    {
+                        mover.ApplySimulationPose();
+                    }
+                }
+
+                for (int i = 0; i < simulationCharacters.Count; i++)
+                {
+                    MotionCC character = simulationCharacters[i];
+                    if (character != null && character.isActiveAndEnabled)
+                    {
+                        character.UpdatePhase2(deltaTime);
+                    }
+                }
+
+                interpolationStartTime = Time.time;
+                interpolationDeltaTime = deltaTime;
+
+                for (int i = 0; i < simulationMovers.Count; i++)
+                {
+                    MccPhysicsMover mover = simulationMovers[i];
+                    if (mover != null && mover.isActiveAndEnabled)
+                    {
+                        mover.CommitMovement();
+                    }
+                }
+
+                for (int i = 0; i < simulationCharacters.Count; i++)
+                {
+                    MotionCC character = simulationCharacters[i];
+                    if (character != null && character.isActiveAndEnabled)
+                    {
+                        character.CommitSimulation(character.Config.interpolate);
+                    }
+                }
             }
-
-            for (int i = 0; i < Movers.Count; i++)
+            finally
             {
-                Movers[i].VelocityUpdate(deltaTime);
-            }
-
-            for (int i = 0; i < Characters.Count; i++)
-            {
-                Characters[i].UpdatePhase1(deltaTime);
-            }
-
-            for (int i = 0; i < Movers.Count; i++)
-            {
-                Movers[i].CommitMovement();
-            }
-
-            for (int i = 0; i < Characters.Count; i++)
-            {
-                Characters[i].UpdatePhase2(deltaTime);
-            }
-
-            interpolationStartTime = Time.time;
-            interpolationDeltaTime = deltaTime;
-
-            for (int i = 0; i < Characters.Count; i++)
-            {
-                Characters[i].CommitSimulation(interpolate);
+                simulationCharacters.Clear();
+                simulationMovers.Clear();
             }
         }
 
@@ -159,25 +250,69 @@ namespace MotionCharacterController
         /// </summary>
         public static void SyncAutoSimulationFromCharacters()
         {
-            bool auto = true;
+            if (Characters.Count == 0)
+            {
+                return;
+            }
+
+            bool hasAutoTrue = false;
+            bool hasAutoFalse = false;
             for (int i = 0; i < Characters.Count; i++)
             {
                 MotionCC character = Characters[i];
-                if (character != null && !character.Config.autoSimulation)
+                if (character == null)
                 {
-                    auto = false;
-                    break;
+                    continue;
+                }
+
+                if (character.Config.autoSimulation)
+                {
+                    hasAutoTrue = true;
+                }
+                else
+                {
+                    hasAutoFalse = true;
                 }
             }
 
-            AutoSimulation = auto;
+            if (hasAutoTrue && hasAutoFalse && !autoSimulationConflictWarned)
+            {
+                autoSimulationConflictWarned = true;
+                Debug.LogWarning("[MccSystem] 检测到多个角色的 Config.autoSimulation 配置不一致 AutoSimulation 为系统级开关 任一关闭将暂停全部角色自动模拟");
+            }
+
+            AutoSimulation = !hasAutoFalse;
         }
 
-        private static bool ShouldInterpolate()
+        private static void CaptureSimulationSnapshots()
         {
+            simulationCharacters.Clear();
             for (int i = 0; i < Characters.Count; i++)
             {
-                if (Characters[i] != null && Characters[i].Config.interpolate)
+                MotionCC character = Characters[i];
+                if (character != null && character.isActiveAndEnabled)
+                {
+                    simulationCharacters.Add(character);
+                }
+            }
+
+            simulationMovers.Clear();
+            for (int i = 0; i < Movers.Count; i++)
+            {
+                MccPhysicsMover mover = Movers[i];
+                if (mover != null && mover.isActiveAndEnabled)
+                {
+                    simulationMovers.Add(mover);
+                }
+            }
+        }
+
+        private static bool AnyCharacterInterpolates(List<MotionCC> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                MotionCC character = list[i];
+                if (character != null && character.isActiveAndEnabled && character.Config.interpolate)
                 {
                     return true;
                 }

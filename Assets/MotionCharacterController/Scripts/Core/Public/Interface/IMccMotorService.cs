@@ -13,11 +13,13 @@ namespace MotionCharacterController
         Quaternion TransientRotation { get; }
         Vector3 CharacterUp { get; }
         Vector3 Velocity { get; }
+        Rigidbody AttachedRigidbodyOverride { get; set; }
 
         /// <summary>
-        /// 消耗跳跃请求
+        /// 绑定或替换上层控制器
         /// </summary>
-        void ConsumeJumpRequest();
+        /// <param name="newController">控制器实现</param>
+        void SetController(IMcc newController);
 
         /// <summary>
         /// 获取状态快照
@@ -103,6 +105,11 @@ namespace MotionCharacterController
         /// </summary>
         /// <param name="active">是否激活</param>
         void SetGroundSolvingActivation(bool active);
+
+        /// <summary>
+        /// 按当前所在层与物理碰撞矩阵刷新可碰撞层掩码
+        /// </summary>
+        void RefreshCollidableLayers();
 
         /// <summary>
         /// 位移换算速度

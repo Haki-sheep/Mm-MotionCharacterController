@@ -78,9 +78,10 @@ namespace MotionCharacterController
             }
 
             // 如果平台有旋转 则同步角色朝向
-            if (currentAngularVelocity.sqrMagnitude > 0f)
+            if (currentAngularVelocity.sqrMagnitude > 0f && deltaTime > 0f)
             {
-                Vector3 newForward = Vector3.ProjectOnPlane(Quaternion.Euler(Mathf.Rad2Deg * currentAngularVelocity * deltaTime) * context.CharacterForward, context.CharacterUp).normalized;
+                Quaternion deltaRotation = CreateDeltaRotation(currentAngularVelocity, deltaTime);
+                Vector3 newForward = Vector3.ProjectOnPlane(deltaRotation * context.CharacterForward, context.CharacterUp).normalized;
                 if (newForward.sqrMagnitude > 0f)
                 {
                     context.TransientRotation = Quaternion.LookRotation(newForward, context.CharacterUp);
@@ -135,9 +136,26 @@ namespace MotionCharacterController
             // 把角速度换算成采样点处的附加线速度
             Vector3 center = body.transform.TransformPoint(body.centerOfMass);
             Vector3 offset = point - center;
-            Quaternion rotation = Quaternion.Euler(Mathf.Rad2Deg * angularVelocity * deltaTime);
+            Quaternion rotation = CreateDeltaRotation(angularVelocity, deltaTime);
             Vector3 finalPoint = center + rotation * offset;
             linearVelocity += (finalPoint - point) / deltaTime;
+        }
+
+        /// <summary>
+        /// 按世界空间轴角速度向量生成时间步增量旋转
+        /// </summary>
+        /// <param name="angularVelocity">轴角速度向量 弧度每秒</param>
+        /// <param name="deltaTime">时间差</param>
+        /// <returns>增量四元数</returns>
+        private static Quaternion CreateDeltaRotation(Vector3 angularVelocity, float deltaTime)
+        {
+            float angularSpeed = angularVelocity.magnitude;
+            if (angularSpeed <= 0f || deltaTime <= 0f)
+            {
+                return Quaternion.identity;
+            }
+
+            return Quaternion.AngleAxis(angularSpeed * Mathf.Rad2Deg * deltaTime, angularVelocity / angularSpeed);
         }
     }
 }

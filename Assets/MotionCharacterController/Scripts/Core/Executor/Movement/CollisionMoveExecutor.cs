@@ -152,7 +152,7 @@ namespace MotionCharacterController
                     context.TransientRotation,
                     velocity);
 
-                if (!TryResolveStep(ref movedPosition, ref velocity, ref remainingDirection, ref remainingMagnitude, deltaTime, hit.Normal, report))
+                if (!TryResolveStep(ref movedPosition, ref velocity, ref remainingDirection, ref remainingMagnitude, hit.Normal, report))
                 {
                     ResolveSlide(hit, report, ref velocity, ref remainingMagnitude, ref remainingDirection,
                         ref sweepState, ref previousHitStable, ref previousVelocity, ref previousObstructionNormal);
@@ -278,7 +278,6 @@ namespace MotionCharacterController
             ref Vector3 velocity,
             ref Vector3 remainingDirection,
             ref float remainingMagnitude,
-            float deltaTime,
             Vector3 hitNormal,
             HitStabilityReport report)
         {
@@ -289,13 +288,24 @@ namespace MotionCharacterController
                 return false;
             }
 
+            float previousSpeed = velocity.magnitude;
             if (!stepExecutor.TryStep(this, ref movedPosition, ref velocity, hitNormal, report))
             {
                 return false;
             }
 
-            remainingDirection = velocity.normalized;
-            remainingMagnitude = velocity.magnitude * deltaTime;
+            float newSpeed = velocity.magnitude;
+            if (previousSpeed > 0f && newSpeed > 0f)
+            {
+                remainingMagnitude *= newSpeed / previousSpeed;
+                remainingDirection = velocity / newSpeed;
+            }
+            else
+            {
+                remainingMagnitude = 0f;
+                remainingDirection = Vector3.zero;
+            }
+
             return true;
         }
 
@@ -324,7 +334,7 @@ namespace MotionCharacterController
             bool stableOnHit = report.IsStable && !context.Owner.MustUnground();
             Vector3 velocityBeforeProjection = velocity;
             ApplyVelocityProjection(stableOnHit,
-                                    hit.Normal,
+                                    obstructionNormal,
                                     ref sweepState,
                                     previousHitStable,
                                     previousVelocity,

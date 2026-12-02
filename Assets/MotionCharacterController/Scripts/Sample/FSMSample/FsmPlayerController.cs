@@ -15,6 +15,9 @@ namespace MotionCharacterController.Samples.Fsm
         [SerializeField]
         private ExampleMCharacterCamera characterCamera;
 
+        [SerializeField]
+        private SampleMovementConfig movementConfig = new SampleMovementConfig();
+
         [SerializeField, Range(0f, 1f)]
         private float inputDeadZone = 0.1f;
 
@@ -43,6 +46,11 @@ namespace MotionCharacterController.Samples.Fsm
         /// FSM 宿主
         /// </summary>
         private UpdateFsmHost fsmHost;
+
+        /// <summary>
+        /// 输入采集源
+        /// </summary>
+        private ISampleCharacterInputSource inputSource;
 
         /// <summary>
         /// 原始移动输入
@@ -110,6 +118,11 @@ namespace MotionCharacterController.Samples.Fsm
         public MotionCC Motion => motion;
 
         /// <summary>
+        /// 玩法移动参数
+        /// </summary>
+        public SampleMovementConfig MovementConfig => movementConfig;
+
+        /// <summary>
         /// 平面移动输入
         /// </summary>
         public Vector3 PlanarMoveInput => planarMoveInput;
@@ -153,6 +166,7 @@ namespace MotionCharacterController.Samples.Fsm
         {
             motion = GetComponent<MotionCC>();
             fsmHost = GetComponent<UpdateFsmHost>();
+            inputSource ??= new SampleKeyboardInputSource(KeyCode.Space, crouchKey);
 
             if (characterCamera == null)
             {
@@ -179,6 +193,33 @@ namespace MotionCharacterController.Samples.Fsm
             Machine.ChangeState<IdleState>();
         }
 
+        private void Update()
+        {
+            if (inputSource == null)
+            {
+                return;
+            }
+
+            Vector3 up = motion != null ? motion.CharacterUp : Vector3.up;
+            SampleCharacterInput Sample = inputSource.SampleInput(characterCamera, up);
+            moveInput = Sample.MoveInput;
+            if (Sample.JumpDown)
+            {
+                JumpRequested = true;
+            }
+
+            shouldBeCrouching = Sample.CrouchHeld;
+        }
+
+        /// <summary>
+        /// 替换输入采集源
+        /// </summary>
+        /// <param name="newInputSource">输入源</param>
+        public void SetInputSource(ISampleCharacterInputSource newInputSource)
+        {
+            inputSource = newInputSource;
+        }
+
         /// <summary>
         /// 缓存站立胶囊尺寸
         /// </summary>
@@ -192,38 +233,6 @@ namespace MotionCharacterController.Samples.Fsm
             standingCapsuleHeight = motion.Config.capsuleHeight;
             standingCapsuleRadius = motion.Config.capsuleRadius;
             standingCapsuleYOffset = motion.Config.capsuleYOffset;
-        }
-
-        /// <summary>
-        /// 输入更新
-        /// </summary>
-        /// <param name="inputDirection">输入方向</param>
-        /// <param name="jumpRequested">跳跃请求</param>
-        public void InputVectorUpdate(ref Vector3 inputDirection, ref bool jumpRequested)
-        {
-            float h = Input.GetAxisRaw("Horizontal");
-            float v = Input.GetAxisRaw("Vertical");
-
-            Vector3 rawInput = new Vector3(h, 0f, v);
-
-            if (characterCamera != null)
-            {
-                moveInput = characterCamera.ConvertInputToWorld(rawInput, Vector3.up);
-            }
-            else
-            {
-                moveInput = rawInput.sqrMagnitude > 1f ? rawInput.normalized : rawInput;
-            }
-
-            inputDirection = moveInput;
-
-            if (Input.GetKeyDown(KeyCode.Space))
-            {
-                JumpRequested = true;
-                jumpRequested = true;
-            }
-
-            shouldBeCrouching = Input.GetKey(crouchKey);
         }
 
         /// <summary>
@@ -287,7 +296,7 @@ namespace MotionCharacterController.Samples.Fsm
             }
 
             Quaternion target = Quaternion.LookRotation(lookDirection, Vector3.up);
-            float rotationSpeed = motion != null ? motion.Config.rotationSpeed : 10f;
+            float rotationSpeed = movementConfig.rotationSpeed;
             if (characterCamera != null && characterCamera.IsFirstPerson)
             {
                 rotationSpeed *= 3f;

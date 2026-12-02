@@ -1,4 +1,3 @@
-using Sirenix.OdinInspector;
 using UnityEngine;
 
 namespace MotionCharacterController
@@ -6,14 +5,16 @@ namespace MotionCharacterController
     [RequireComponent(typeof(CapsuleCollider))]
     public partial class MotionCC : MonoBehaviour, IMccMotorService
     {
-        [BoxGroup("基础数据")]
+        [MmAttribute_BoxGroup("基础数据")]
         [SerializeField]
         private MccConfig config = new MccConfig();
 
-        [BoxGroup("调试")]
-        [ShowInInspector, ReadOnly]
+        [MmAttribute_BoxGroup("调试")]
+        [MmAttribute_ShowInInspector]
+        [MmAttribute_ReadOnly]
         public bool isGrounded => GroundingStatus.IsStableOnGround;
 
+        [MmAttribute_BoxGroup("调试")]
         [SerializeField]
         private bool drawGroundGizmos = true;
 
@@ -26,8 +27,8 @@ namespace MotionCharacterController
         private RigidbodyExecutor rigidbodyExecutor;
         private HitStabilityExecutor hitStabilityExecutor;
         private IMcc controller;
-        private Vector3 inputDirection;
-        private bool jumpRequested;
+        private readonly Vector3[] debugOverlapNormals = new Vector3[MccConfig.MAX_COLLISION_OVERLAPS];
+        private readonly RaycastHit[] gizmoHits = new RaycastHit[MccConfig.MAX_GROUND_HITS];
         #endregion
 
         #region 属性
@@ -35,8 +36,6 @@ namespace MotionCharacterController
         public IMcc Controller => controller;
         public CharacterGroundingReport GroundingStatus => context.GroundingStatus;
         public CharacterTransientGroundingReport LastGroundingStatus => context.LastGroundingStatus;
-        public Vector3 InputDirection => inputDirection;
-        public bool JumpRequested => jumpRequested;
         public Vector3 TransientPosition => context.TransientPosition;
         public Quaternion TransientRotation => context.TransientRotation;
         public Vector3 CharacterUp => context.CharacterUp;
@@ -45,6 +44,11 @@ namespace MotionCharacterController
         public Vector3 Velocity => context.BaseVelocity + context.AttachedRigidbodyVelocity;
         public float VerticalSpeed => Vector3.Dot(context.BaseVelocity, context.CharacterUp);
         public Rigidbody AttachedRigidbody => context.AttachedRigidbody;
+        public Rigidbody AttachedRigidbodyOverride
+        {
+            get => context.AttachedRigidbodyOverride;
+            set => context.AttachedRigidbodyOverride = value;
+        }
         public Vector3 AttachedRigidbodyVelocity => context.AttachedRigidbodyVelocity;
         public CapsuleCollider Capsule => context.Capsule;
         public LayerMask CollidableLayers => context.CollidableLayers;
@@ -64,7 +68,10 @@ namespace MotionCharacterController
         private void OnValidate()
         {
             ValidateData();
-            MccSystem.SyncAutoSimulationFromCharacters();
+            if (Application.isPlaying && isActiveAndEnabled)
+            {
+                MccSystem.SyncAutoSimulationFromCharacters();
+            }
         }
 
         private void Awake()
@@ -72,7 +79,7 @@ namespace MotionCharacterController
             ValidateData();
             InitExecutors();
             SyncTransientFromTransform();
-            controller = GetComponent<IMcc>();
+            controller ??= GetComponent<IMcc>();
         }
 
         private void OnEnable()
@@ -97,21 +104,23 @@ namespace MotionCharacterController
             context.InitialTickRotation = context.TransientRotation;
         }
 
-        private void Update()
-        {
-            // 更新输入方向和跳跃请求
-            controller?.InputVectorUpdate(ref inputDirection, ref jumpRequested);
-        }
-
         /// <summary>
-        /// 预模拟帧
+        /// 预模拟帧 开启插值时还原插值前的逻辑位姿 关闭插值时保留外部对 Transform 的修改
         /// </summary>
-        /// <param name="deltaTime">时间差</param>
-        internal void PreSimulationTick(float deltaTime)
+        /// <param name="interpolate">本角色是否开启插值</param>
+        internal void PreSimulationTick(bool interpolate)
         {
-            context.InitialTickPosition = context.TransientPosition;
-            context.InitialTickRotation = context.TransientRotation;
-            context.Transform.SetPositionAndRotation(context.TransientPosition, context.TransientRotation);
+            if (interpolate)
+            {
+                context.InitialTickPosition = context.TransientPosition;
+                context.InitialTickRotation = context.TransientRotation;
+                context.Transform.SetPositionAndRotation(context.TransientPosition, context.TransientRotation);
+            }
+            else
+            {
+                context.InitialTickPosition = context.Transform.position;
+                context.InitialTickRotation = context.Transform.rotation.normalized;
+            }
         }
 
         /// <summary>

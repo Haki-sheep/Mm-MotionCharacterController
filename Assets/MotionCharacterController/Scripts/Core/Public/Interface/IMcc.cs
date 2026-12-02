@@ -5,16 +5,6 @@ namespace MotionCharacterController
     // 对外主控制接口：给上层逻辑实现
     public interface IMcc
     {
-        #region 渲染帧
-        /// <summary>
-        /// 输入更新
-        /// </summary>
-        /// <param name="inputDirection"></param>
-        /// <param name="jumpRequested"></param>
-        void InputVectorUpdate(ref Vector3 inputDirection, ref bool jumpRequested);
-
-        #endregion
-
         #region 物理帧
         /// <summary>
         /// 角色更新前的准备阶段

@@ -1,5 +1,4 @@
 using System;
-using Sirenix.OdinInspector;
 using UnityEngine;
 
 namespace MotionCharacterController
@@ -9,13 +8,13 @@ namespace MotionCharacterController
     /// </summary>
     public enum RigidbodyInteractionType
     {
-        [LabelText("无交互")]
+        [MmAttribute_LabelText("无交互")]
         None,
 
-        [LabelText("运动学刚体")]
+        [MmAttribute_LabelText("运动学刚体")]
         Kinematic,
 
-        [LabelText("模拟动态刚体")]
+        [MmAttribute_LabelText("模拟动态刚体")]
         SimulatedDynamic,
     }
 
@@ -24,17 +23,17 @@ namespace MotionCharacterController
     /// </summary>
     public enum StepHandlingMethod
     {
-        [LabelText("不处理台阶")]
+        [MmAttribute_LabelText("不处理台阶")]
         None,
 
-        [LabelText("标准台阶处理")]
+        [MmAttribute_LabelText("标准台阶处理")]
         Standard,
 
-        [LabelText("加强台阶处理")]
+        [MmAttribute_LabelText("加强台阶处理")]
         Extra,
     }
 
-    [ReadOnly]
+    [MmAttribute_ReadOnly]
     public enum MovementSweepState
     {
         // 初始扫掠状态
@@ -67,8 +66,10 @@ namespace MotionCharacterController
         public float MustUngroundTime;
         public bool LastMovementIterationFoundAnyGround;
         public CharacterTransientGroundingReport GroundingStatus;
+        public CharacterTransientGroundingReport LastGroundingStatus;
         // 刚体信息
         public Rigidbody AttachedRigidbody;
+        public Rigidbody LastAttachedRigidbody;
         public Vector3 AttachedRigidbodyVelocity;
     }
 

@@ -77,6 +77,7 @@ namespace MotionCharacterController.Samples.Fsm
             {
                 MccFsmMotorUtil.ApplyAirMove(
                     Motion,
+                    Owner.MovementConfig,
                     ref currentVelocity,
                     Owner.PlanarMoveInput,
                     deltaTime,
@@ -87,6 +88,7 @@ namespace MotionCharacterController.Samples.Fsm
 
             MccFsmMotorUtil.ApplyStableGroundMove(
                 Motion,
+                Owner.MovementConfig,
                 ref currentVelocity,
                 Owner.PlanarMoveInput,
                 deltaTime,

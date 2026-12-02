@@ -4,13 +4,14 @@ namespace MotionCharacterController
 {
     public partial class MotionCC
     {
-        #region 跳跃请求
+        #region 控制器绑定
         /// <summary>
-        /// 消耗跳跃请求
+        /// 绑定或替换上层控制器
         /// </summary>
-        public void ConsumeJumpRequest()
+        /// <param name="newController">控制器实现</param>
+        public void SetController(IMcc newController)
         {
-            jumpRequested = false;
+            controller = newController;
         }
         #endregion
 
@@ -30,7 +31,9 @@ namespace MotionCharacterController
                 MustUngroundTime = context.MustUngroundTimeCounter,
                 LastMovementIterationFoundAnyGround = context.LastMovementIterationFoundAnyGround,
                 GroundingStatus = context.GroundingStatus.ToTransient(),
+                LastGroundingStatus = context.LastGroundingStatus,
                 AttachedRigidbody = context.AttachedRigidbody,
+                LastAttachedRigidbody = context.LastAttachedRigidbody,
                 AttachedRigidbodyVelocity = context.AttachedRigidbodyVelocity,
             };
         }
@@ -48,8 +51,15 @@ namespace MotionCharacterController
             context.MustUngroundTimeCounter = state.MustUngroundTime;
             context.LastMovementIterationFoundAnyGround = state.LastMovementIterationFoundAnyGround;
             context.GroundingStatus.CopyFrom(state.GroundingStatus);
+            context.LastGroundingStatus = state.LastGroundingStatus;
             context.AttachedRigidbody = state.AttachedRigidbody;
+            context.LastAttachedRigidbody = state.LastAttachedRigidbody;
             context.AttachedRigidbodyVelocity = state.AttachedRigidbodyVelocity;
+            context.MovePositionDirty = false;
+            context.MoveRotationDirty = false;
+            context.IsMovingFromAttachedRigidbody = false;
+            context.OverlapsCount = 0;
+            rigidbodyExecutor?.Clear();
         }
         #endregion
 
@@ -118,12 +128,13 @@ namespace MotionCharacterController
         /// <param name="bypassInterpolation">是否绕过插值</param>
         public void SetRotation(Quaternion rotation, bool bypassInterpolation = true)
         {
-            context.Transform.rotation = rotation;
-            context.InitialSimulationRotation = rotation;
-            context.TransientRotation = rotation.normalized;
+            Quaternion normalized = rotation.normalized;
+            context.Transform.rotation = normalized;
+            context.InitialSimulationRotation = normalized;
+            context.TransientRotation = normalized;
             if (bypassInterpolation)
             {
-                context.InitialTickRotation = rotation.normalized;
+                context.InitialTickRotation = normalized;
             }
         }
 
@@ -135,15 +146,16 @@ namespace MotionCharacterController
         /// <param name="bypassInterpolation">是否绕过插值</param>
         public void SetPositionAndRotation(Vector3 position, Quaternion rotation, bool bypassInterpolation = true)
         {
-            context.Transform.SetPositionAndRotation(position, rotation);
+            Quaternion normalized = rotation.normalized;
+            context.Transform.SetPositionAndRotation(position, normalized);
             context.InitialSimulationPosition = position;
-            context.InitialSimulationRotation = rotation.normalized;
+            context.InitialSimulationRotation = normalized;
             context.TransientPosition = position;
-            context.TransientRotation = rotation.normalized;
+            context.TransientRotation = normalized;
             if (bypassInterpolation)
             {
                 context.InitialTickPosition = position;
-                context.InitialTickRotation = rotation.normalized;
+                context.InitialTickRotation = normalized;
             }
         }
         #endregion
@@ -200,6 +212,14 @@ namespace MotionCharacterController
         public void SetGroundSolvingActivation(bool active)
         {
             context.SolveGrounding = active;
+        }
+
+        /// <summary>
+        /// 按当前所在层与物理碰撞矩阵刷新可碰撞层掩码
+        /// </summary>
+        public void RefreshCollidableLayers()
+        {
+            context.RefreshCollidableLayers();
         }
         #endregion
 
@@ -278,6 +298,12 @@ namespace MotionCharacterController
         /// <returns>调试快照</returns>
         public MccMotorDebugSample CaptureDebugSample()
         {
+            int overlapCount = Mathf.Min(context.OverlapsCount, debugOverlapNormals.Length);
+            for (int i = 0; i < overlapCount; i++)
+            {
+                debugOverlapNormals[i] = context.Overlaps[i].Normal;
+            }
+
             var eSample = new MccMotorDebugSample
             {
                 TransientPosition = context.TransientPosition,
@@ -308,14 +334,9 @@ namespace MotionCharacterController
                     context.TransientPosition,
                     context.TransientRotation,
                     context.TransformToCapsuleBottomHemi),
-                OverlapsCount = context.OverlapsCount,
-                OverlapNormals = new Vector3[context.OverlapsCount],
+                OverlapsCount = overlapCount,
+                OverlapNormals = debugOverlapNormals,
             };
-
-            for (int i = 0; i < context.OverlapsCount; i++)
-            {
-                eSample.OverlapNormals[i] = context.Overlaps[i].Normal;
-            }
 
             return eSample;
         }
@@ -340,21 +361,61 @@ namespace MotionCharacterController
 
             Vector3 up = transform.up;
             Vector3 bottomHemi = transform.position + transform.rotation * (capsule.center + Vector3.down * (capsule.height * 0.5f - capsule.radius));
-            Vector3 probeOrigin = bottomHemi + up * MccConfig.GROUND_START_OFFSET;
-            float probeRadius = Mathf.Max(MccConfig.SKIN_WIDTH, capsule.radius - MccConfig.SKIN_WIDTH);
-            float probeDistance = Mathf.Max(MccConfig.MIN_GROUND_PROBING_DISTANCE, config.groundProbeDistance) + config.groundDetectionExtraDistance + MccConfig.GROUND_START_OFFSET;
-            Vector3 probeEnd = probeOrigin - up * probeDistance;
+            Vector3 probeOrigin = bottomHemi + up * MccConfig.GROUND_BACKSTEP_DISTANCE;
+            float probeRadius = capsule.radius;
+            float probeDistance = Application.isPlaying && context.DebugGroundProbeDistance > 0f
+                ? context.DebugGroundProbeDistance
+                : Mathf.Max(MccConfig.MIN_GROUND_PROBING_DISTANCE, config.groundProbeDistance) + config.groundDetectionExtraDistance;
+            Vector3 probeEnd = bottomHemi - up * probeDistance;
 
             Gizmos.color = Color.white;
-            Gizmos.DrawSphere(probeOrigin, 0.025f);
+            Gizmos.DrawSphere(bottomHemi, 0.025f);
             Gizmos.color = Color.yellow;
-            Gizmos.DrawWireSphere(probeOrigin, probeRadius);
-            Gizmos.DrawLine(probeOrigin, probeEnd);
+            Gizmos.DrawWireSphere(bottomHemi, probeRadius);
+            Gizmos.DrawLine(bottomHemi, probeEnd);
 
-            bool grounded = Physics.SphereCast(probeOrigin, probeRadius, -up, out RaycastHit hit, probeDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                            && Vector3.Angle(up, hit.normal) <= config.maxStableSlopeAngle;
+            LayerMask collidableLayers = Application.isPlaying
+                ? context.CollidableLayers
+                : MccMotorContext.BuildCollidableLayers(gameObject.layer);
+            int queryLayers = collidableLayers & config.stableGroundLayers;
+            int hitCount = Physics.SphereCastNonAlloc(
+                probeOrigin,
+                probeRadius,
+                -up,
+                gizmoHits,
+                probeDistance + MccConfig.GROUND_BACKSTEP_DISTANCE,
+                queryLayers,
+                QueryTriggerInteraction.Ignore);
+
+            bool foundValidHit = false;
+            float closestDistance = Mathf.Infinity;
+            RaycastHit closestHit = default;
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit candidate = gizmoHits[i];
+                float adjustedDistance = candidate.distance - MccConfig.GROUND_BACKSTEP_DISTANCE;
+                if (adjustedDistance <= 0f || candidate.collider == null || candidate.collider == capsule)
+                {
+                    continue;
+                }
+
+                if (Application.isPlaying && !context.IsColliderValidForCollisions(candidate.collider))
+                {
+                    continue;
+                }
+
+                if (adjustedDistance < closestDistance)
+                {
+                    closestDistance = adjustedDistance;
+                    closestHit = candidate;
+                    foundValidHit = true;
+                }
+            }
+
+            bool grounded = foundValidHit
+                            && MccGeometryCalculator.IsStableOnNormal(up, closestHit.normal, config.maxStableSlopeAngle);
             Gizmos.color = grounded ? Color.green : Color.red;
-            Gizmos.DrawSphere(grounded ? hit.point : probeEnd, 0.04f);
+            Gizmos.DrawSphere(grounded ? closestHit.point : probeEnd, 0.04f);
         }
         #endregion
     }

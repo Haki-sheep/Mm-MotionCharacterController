@@ -1,9 +1,11 @@
 using MotionCharacterController;
+using MotionCharacterController.Samples;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour, IMcc
 {
     [SerializeField] private ExampleMCharacterCamera characterCamera;
+    [SerializeField] private SampleMovementConfig movementConfig = new SampleMovementConfig();
     [SerializeField, Range(0f, 1f)] private float inputDeadZone = 0.1f;
 
     [Header("下蹲")]
@@ -13,6 +15,7 @@ public class PlayerController : MonoBehaviour, IMcc
     [SerializeField] private Transform crouchMeshRoot;
 
     private MotionCC motion;
+    private ISampleCharacterInputSource inputSource;
     private Vector3 moveInput;
     private bool jumpRequested;
 
@@ -26,9 +29,12 @@ public class PlayerController : MonoBehaviour, IMcc
     private bool meshPoseCached;
     private readonly Collider[] crouchOverlapBuffer = new Collider[MccConfig.MAX_COLLISION_OVERLAPS];
 
+    public SampleMovementConfig MovementConfig => movementConfig;
+
     private void Awake()
     {
         motion = GetComponent<MotionCC>();
+        inputSource ??= new SampleKeyboardInputSource(KeyCode.Space, crouchKey);
 
         if (characterCamera == null)
             characterCamera = FindFirstObjectByType<ExampleMCharacterCamera>();
@@ -37,6 +43,29 @@ public class PlayerController : MonoBehaviour, IMcc
             characterCamera.SetFollowTarget(transform);
 
         CacheStandingCapsule();
+    }
+
+    private void Update()
+    {
+        if (inputSource == null)
+        {
+            return;
+        }
+
+        Vector3 up = motion != null ? motion.CharacterUp : Vector3.up;
+        SampleCharacterInput Sample = inputSource.SampleInput(characterCamera, up);
+        moveInput = Sample.MoveInput;
+        if (Sample.JumpDown)
+        {
+            jumpRequested = true;
+        }
+
+        shouldBeCrouching = Sample.CrouchHeld;
+    }
+
+    public void SetInputSource(ISampleCharacterInputSource newInputSource)
+    {
+        inputSource = newInputSource;
     }
 
     private void CacheStandingCapsule()
@@ -49,29 +78,6 @@ public class PlayerController : MonoBehaviour, IMcc
         standingCapsuleHeight = motion.Config.capsuleHeight;
         standingCapsuleRadius = motion.Config.capsuleRadius;
         standingCapsuleYOffset = motion.Config.capsuleYOffset;
-    }
-
-    public void InputVectorUpdate(ref Vector3 inputDirection, ref bool jumpRequested)
-    {
-        float h = Input.GetAxisRaw("Horizontal");
-        float v = Input.GetAxisRaw("Vertical");
-
-        Vector3 rawInput = new Vector3(h, 0f, v);
-
-        if (characterCamera != null)
-            moveInput = characterCamera.ConvertInputToWorld(rawInput, Vector3.up);
-        else
-            moveInput = rawInput.sqrMagnitude > 1f ? rawInput.normalized : rawInput;
-
-        inputDirection = moveInput;
-
-        if (Input.GetKeyDown(KeyCode.Space))
-        {
-            this.jumpRequested = true;
-            jumpRequested = true;
-        }
-
-        shouldBeCrouching = Input.GetKey(crouchKey);
     }
 
     public void BeforeCharacterUpdate(float deltaTime)
@@ -95,7 +101,6 @@ public class PlayerController : MonoBehaviour, IMcc
             return;
         }
 
-        MccConfig config = motion.Config;
         Vector3 up = motion.CharacterUp;
         Vector3 input = Vector3.ProjectOnPlane(moveInput, up);
         if (input.sqrMagnitude > 1f)
@@ -122,14 +127,14 @@ public class PlayerController : MonoBehaviour, IMcc
                 Vector3 reorientedInput = Vector3.Cross(motion.GroundingStatus.GroundNormal,
                                                         inputRight).normalized * input.magnitude;
                 // 计算目标速度
-                targetVelocity = reorientedInput * (config.moveSpeed * moveSpeedScale);
+                targetVelocity = reorientedInput * (movementConfig.moveSpeed * moveSpeedScale);
             }
 
             // 将当前速度插值到目标速度
             currentVelocity = Vector3.Lerp(
                 currentVelocity,
                 targetVelocity,
-                1f - Mathf.Exp(-config.stableMovementSharpness * deltaTime));
+                1f - Mathf.Exp(-movementConfig.stableMovementSharpness * deltaTime));
 
             // 如果需要跳跃
             if (jumpRequested)
@@ -137,11 +142,9 @@ public class PlayerController : MonoBehaviour, IMcc
                 // 对齐 KCC 先清竖直分量再施加跳跃 并强制离地
                 motion.ForceUnground();
                 // 计算跳跃速度
-                currentVelocity += (up * config.jumpSpeed) - Vector3.Project(currentVelocity, up);
+                currentVelocity += (up * movementConfig.jumpSpeed) - Vector3.Project(currentVelocity, up);
                 // 清空跳跃请求
                 jumpRequested = false;
-                // 消耗跳跃请求
-                motion.ConsumeJumpRequest();
             }
 
             return;
@@ -150,10 +153,10 @@ public class PlayerController : MonoBehaviour, IMcc
         if (HasMoveInput(input))
         {
             // 计算添加速度
-            Vector3 addedVelocity = input * config.AirAcceleration * deltaTime;
+            Vector3 addedVelocity = input * movementConfig.airAcceleration * deltaTime;
             // 将当前速度投影到地面法线上
             Vector3 currentPlanarVelocity = Vector3.ProjectOnPlane(currentVelocity, up);
-            float airSpeedLimit = config.maxAirMoveSpeed * moveSpeedScale;
+            float airSpeedLimit = movementConfig.maxAirMoveSpeed * moveSpeedScale;
             // 如果当前平面速度小于最大空中移动速度
             if (currentPlanarVelocity.magnitude < airSpeedLimit)
             {
@@ -173,9 +176,9 @@ public class PlayerController : MonoBehaviour, IMcc
         }
 
         // 添加重力速度
-        currentVelocity += up * config.gravity * deltaTime;
+        currentVelocity += up * movementConfig.gravity * deltaTime;
         // 平滑速度
-        currentVelocity *= 1f / (1f + config.airDrag * deltaTime);
+        currentVelocity *= 1f / (1f + movementConfig.airDrag * deltaTime);
         // 清空跳跃请求
         jumpRequested = false;
     }
@@ -200,7 +203,7 @@ public class PlayerController : MonoBehaviour, IMcc
         }
 
         Quaternion target = Quaternion.LookRotation(lookDirection, Vector3.up);
-        float rotationSpeed = motion != null ? motion.Config.rotationSpeed : 10f;
+        float rotationSpeed = movementConfig.rotationSpeed;
         // 第一人称转向更跟手
         if (characterCamera != null && characterCamera.IsFirstPerson)
         {

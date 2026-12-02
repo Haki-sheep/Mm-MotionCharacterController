@@ -41,9 +41,10 @@ namespace MotionCharacterController
             Quaternion atCharacterRotation,
             Vector3 velocity)
         {
+            Vector3 up = atCharacterRotation * Vector3.up;
             HitStabilityReport report = new HitStabilityReport
             {
-                IsStable = context.SolveGrounding && MccGeometryCalculator.IsStableOnNormal(context.CharacterUp, hitNormal, context.Config.maxStableSlopeAngle),
+                IsStable = context.SolveGrounding && MccGeometryCalculator.IsStableOnNormal(up, hitNormal, context.Config.maxStableSlopeAngle),
                 InnerNormal = hitNormal,
                 OuterNormal = hitNormal,
             };
@@ -65,7 +66,7 @@ namespace MotionCharacterController
                         atCharacterPosition,
                         atCharacterRotation,
                         hitPoint,
-                        Vector3.ProjectOnPlane(hitNormal, atCharacterRotation * Vector3.up).normalized,
+                        Vector3.ProjectOnPlane(hitNormal, up).normalized,
                         ref report);
                     if (report.ValidStepDetected)
                         report.IsStable = true;
@@ -164,14 +165,14 @@ namespace MotionCharacterController
             {
                 report.InnerNormal = innerHit.normal;
                 report.FoundInnerNormal = true;
-                innerStable = MccGeometryCalculator.IsStableOnNormal(context.CharacterUp, innerHit.normal, context.Config.maxStableSlopeAngle);
+                innerStable = MccGeometryCalculator.IsStableOnNormal(up, innerHit.normal, context.Config.maxStableSlopeAngle);
             }
 
             if (queries.CharacterCollisionsRaycast(hitPoint + up * MccConfig.SECONDARY_PROBES_VERTICAL - innerDirection * MccConfig.SECONDARY_PROBES_HORIZONTAL, -up, checkHeight + MccConfig.SECONDARY_PROBES_VERTICAL, out RaycastHit outerHit, context.InternalHits) > 0)
             {
                 report.OuterNormal = outerHit.normal;
                 report.FoundOuterNormal = true;
-                outerStable = MccGeometryCalculator.IsStableOnNormal(context.CharacterUp, outerHit.normal, context.Config.maxStableSlopeAngle);
+                outerStable = MccGeometryCalculator.IsStableOnNormal(up, outerHit.normal, context.Config.maxStableSlopeAngle);
             }
 
             report.LedgeDetected = innerStable != outerStable;
@@ -180,7 +181,7 @@ namespace MotionCharacterController
                 report.IsOnEmptySideOfLedge = outerStable && !innerStable;
                 report.LedgeGroundNormal = outerStable ? report.OuterNormal : report.InnerNormal;
                 report.LedgeRightDirection = Vector3.Cross(hitNormal, report.LedgeGroundNormal).normalized;
-                report.LedgeFacingDirection = Vector3.ProjectOnPlane(Vector3.Cross(report.LedgeGroundNormal, report.LedgeRightDirection), context.CharacterUp).normalized;
+                report.LedgeFacingDirection = Vector3.ProjectOnPlane(Vector3.Cross(report.LedgeGroundNormal, report.LedgeRightDirection), up).normalized;
                 report.DistanceFromLedge = Vector3.ProjectOnPlane(hitPoint - (atCharacterPosition + atCharacterRotation * context.TransformToCapsuleBottom), up).magnitude;
                 report.IsMovingTowardsEmptySideOfLedge = Vector3.Dot(velocity.normalized, report.LedgeFacingDirection) > 0f;
             }

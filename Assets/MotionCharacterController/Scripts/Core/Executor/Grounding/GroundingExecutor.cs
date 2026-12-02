@@ -132,14 +132,18 @@ namespace MotionCharacterController
                     break;
                 }
 
-                // 计算扫略移动
-                Vector3 sweepMovement = sweepDirection * hit.distance + context.CharacterUp * Mathf.Max(MccConfig.COLLISION_OFFSET, hit.distance);
+                // 走到不稳定命中面后沿命中法线退开碰撞间隙 避免首次正下方扫掠位移抵消
+                Vector3 sweepMovement = sweepDirection * hit.distance + hit.normal * MccConfig.COLLISION_OFFSET;
                 // 更新扫略位置
                 sweepPosition += sweepMovement;
                 // 更新剩余距离
-                remainingDistance = Mathf.Min(MccConfig.GROUND_REBOUND_DISTANCE, Mathf.Max(remainingDistance - sweepMovement.magnitude, 0f));
+                remainingDistance = Mathf.Min(MccConfig.GROUND_REBOUND_DISTANCE, Mathf.Max(remainingDistance - hit.distance, 0f));
                 // 更新扫略方向
                 sweepDirection = Vector3.ProjectOnPlane(sweepDirection, hit.normal).normalized;
+                if (sweepDirection.sqrMagnitude <= 0f)
+                {
+                    break;
+                }
             }
         }
 

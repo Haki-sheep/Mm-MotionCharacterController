@@ -113,7 +113,8 @@ namespace MotionCharacterController.Editor
             if (DrawOverlaps && eSample.OverlapNormals != null)
             {
                 Handles.color = new Color(1f, 0.4f, 0.1f, 0.9f);
-                for (int i = 0; i < eSample.OverlapsCount; i++)
+                int overlapCount = Mathf.Min(eSample.OverlapsCount, eSample.OverlapNormals.Length);
+                for (int i = 0; i < overlapCount; i++)
                 {
                     Vector3 eOverlapNormal = eSample.OverlapNormals[i];
                     Handles.DrawLine(ePosition, ePosition + eOverlapNormal);

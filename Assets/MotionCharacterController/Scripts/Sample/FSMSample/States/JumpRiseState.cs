@@ -59,12 +59,13 @@ namespace MotionCharacterController.Samples.Fsm
 
             if (Owner.WantJumpImpulse)
             {
-                MccFsmMotorUtil.ApplyJumpImpulse(Motion, ref currentVelocity);
+                MccFsmMotorUtil.ApplyJumpImpulse(Motion, Owner.MovementConfig, ref currentVelocity);
                 Owner.WantJumpImpulse = false;
             }
 
             MccFsmMotorUtil.ApplyAirMove(
                 Motion,
+                Owner.MovementConfig,
                 ref currentVelocity,
                 Owner.PlanarMoveInput,
                 deltaTime,

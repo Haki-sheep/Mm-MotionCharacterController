@@ -106,6 +106,7 @@ namespace MotionCharacterController
             }
             else if (eSweepState == MovementSweepState.AfterFirstHit)
             {
+                bool eIsStableOnGround = pose.IsStableOnGround && !pose.MustUnground;
                 EvaluateCrease(
                     velocity,
                     previousVelocity,
@@ -113,13 +114,13 @@ namespace MotionCharacterController
                     previousObstructionNormal,
                     isStableOnHit,
                     previousHitStable,
-                    pose.IsStableOnGround && !pose.MustUnground,
+                    eIsStableOnGround,
                     out bool eFoundCrease,
                     out Vector3 eCreaseDirection);
                 if (eFoundCrease)
                 {
-                    eVelocity = pose.IsStableOnGround ? Vector3.zero : Vector3.Project(eVelocity, eCreaseDirection);
-                    eSweepState = pose.IsStableOnGround ? MovementSweepState.FoundBlockingCorner : MovementSweepState.FoundBlockingCrease;
+                    eVelocity = eIsStableOnGround ? Vector3.zero : Vector3.Project(eVelocity, eCreaseDirection);
+                    eSweepState = eIsStableOnGround ? MovementSweepState.FoundBlockingCorner : MovementSweepState.FoundBlockingCrease;
                 }
                 else
                 {

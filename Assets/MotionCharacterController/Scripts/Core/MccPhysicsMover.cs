@@ -10,15 +10,19 @@ namespace MotionCharacterController
 
         private IMover moverController;
         private Vector3 transientPosition;
-        private Quaternion transientRotation;
+        private Quaternion transientRotation = Quaternion.identity;
         private Vector3 initialSimulationPosition;
-        private Quaternion initialSimulationRotation;
+        private Quaternion initialSimulationRotation = Quaternion.identity;
+        private Vector3 initialTickPosition;
+        private Quaternion initialTickRotation = Quaternion.identity;
 
         public Rigidbody Rigidbody { get; private set; }
         public Vector3 Velocity { get; private set; }
         public Vector3 AngularVelocity { get; private set; }
         public Vector3 TransientPosition => transientPosition;
         public Quaternion TransientRotation => transientRotation;
+        public Vector3 InitialTickPosition => initialTickPosition;
+        public Quaternion InitialTickRotation => initialTickRotation;
 
         private void Reset()
         {
@@ -33,14 +37,12 @@ namespace MotionCharacterController
         private void Awake()
         {
             InitComponents();
-            transientPosition = Rigidbody.position;
-            transientRotation = Rigidbody.rotation;
-            initialSimulationPosition = transientPosition;
-            initialSimulationRotation = transientRotation;
+            SyncTransientFromRigidbody();
         }
 
         private void OnEnable()
         {
+            SyncTransientFromRigidbody();
             MccSystem.RegisterMover(this);
         }
 
@@ -67,6 +69,41 @@ namespace MotionCharacterController
             moverController = GetComponent<IMover>();
         }
 
+        /// <summary>
+        /// 从刚体同步初始瞬时与插值位姿
+        /// </summary>
+        private void SyncTransientFromRigidbody()
+        {
+            if (Rigidbody == null)
+            {
+                ValidateData();
+            }
+
+            transientPosition = Rigidbody.position;
+            transientRotation = Rigidbody.rotation.normalized;
+            initialSimulationPosition = transientPosition;
+            initialSimulationRotation = transientRotation;
+            initialTickPosition = transientPosition;
+            initialTickRotation = transientRotation;
+        }
+
+        /// <summary>
+        /// 模拟前记录插值起点 并在受控插值时复位逻辑位姿
+        /// </summary>
+        /// <param name="interpolate">是否处于插值管线</param>
+        internal void PreSimulationTick(bool interpolate)
+        {
+            initialTickPosition = transientPosition;
+            initialTickRotation = transientRotation;
+
+            if (moverController != null && interpolate)
+            {
+                transform.SetPositionAndRotation(transientPosition, transientRotation);
+                Rigidbody.position = transientPosition;
+                Rigidbody.rotation = transientRotation;
+            }
+        }
+
         internal void VelocityUpdate(float deltaTime)
         {
             initialSimulationPosition = transientPosition;
@@ -80,7 +117,7 @@ namespace MotionCharacterController
             else
             {
                 transientPosition = transform.position;
-                transientRotation = transform.rotation;
+                transientRotation = transform.rotation.normalized;
             }
 
             if (deltaTime <= 0f)
@@ -101,19 +138,50 @@ namespace MotionCharacterController
             AngularVelocity = axis.sqrMagnitude > 0f ? axis.normalized * (angle * Mathf.Deg2Rad / deltaTime) : Vector3.zero;
         }
 
-        internal void CommitMovement()
+        /// <summary>
+        /// 在角色阶段2前应用逻辑位姿 供后续物理扫掠对齐平台新位置
+        /// </summary>
+        internal void ApplySimulationPose()
         {
             transform.SetPositionAndRotation(transientPosition, transientRotation);
+            Rigidbody.position = transientPosition;
+            Rigidbody.rotation = transientRotation;
+        }
+
+        /// <summary>
+        /// 提交物理移动器到 PhysX 物理步
+        /// </summary>
+        internal void CommitMovement()
+        {
             if (moveWithPhysics)
             {
+                Rigidbody.position = initialTickPosition;
+                Rigidbody.rotation = initialTickRotation;
                 Rigidbody.MovePosition(transientPosition);
                 Rigidbody.MoveRotation(transientRotation);
             }
             else
             {
+                transform.SetPositionAndRotation(transientPosition, transientRotation);
                 Rigidbody.position = transientPosition;
                 Rigidbody.rotation = transientRotation;
             }
+        }
+
+        /// <summary>
+        /// 渲染帧与角色同步插值显示位姿
+        /// </summary>
+        /// <param name="factor">插值系数</param>
+        internal void InterpolationUpdate(float factor)
+        {
+            if (moverController == null)
+            {
+                return;
+            }
+
+            transform.SetPositionAndRotation(
+                Vector3.Lerp(initialTickPosition, transientPosition, factor),
+                Quaternion.Slerp(initialTickRotation, transientRotation, factor));
         }
 
         public void SetPosition(Vector3 position)
@@ -121,26 +189,32 @@ namespace MotionCharacterController
             transform.position = position;
             Rigidbody.position = position;
             initialSimulationPosition = position;
+            initialTickPosition = position;
             transientPosition = position;
         }
 
         public void SetRotation(Quaternion rotation)
         {
-            transform.rotation = rotation;
-            Rigidbody.rotation = rotation;
-            initialSimulationRotation = rotation.normalized;
-            transientRotation = rotation.normalized;
+            Quaternion normalized = rotation.normalized;
+            transform.rotation = normalized;
+            Rigidbody.rotation = normalized;
+            initialSimulationRotation = normalized;
+            initialTickRotation = normalized;
+            transientRotation = normalized;
         }
 
         public void SetPositionAndRotation(Vector3 position, Quaternion rotation)
         {
-            transform.SetPositionAndRotation(position, rotation);
+            Quaternion normalized = rotation.normalized;
+            transform.SetPositionAndRotation(position, normalized);
             Rigidbody.position = position;
-            Rigidbody.rotation = rotation.normalized;
+            Rigidbody.rotation = normalized;
             initialSimulationPosition = position;
-            initialSimulationRotation = rotation.normalized;
+            initialSimulationRotation = normalized;
+            initialTickPosition = position;
+            initialTickRotation = normalized;
             transientPosition = position;
-            transientRotation = rotation.normalized;
+            transientRotation = normalized;
         }
 
         public MccPhysicsMoverState GetState()

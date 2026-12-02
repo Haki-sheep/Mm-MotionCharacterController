@@ -15,22 +15,32 @@ namespace MotionCharacterController
         /// <returns>速度</returns>
         public static Vector3 GetVelocityFromMovement(Vector3 movement, float deltaTime)
         {
-            return movement / deltaTime;
+            return deltaTime <= 0f ? Vector3.zero : movement / deltaTime;
         }
 
         /// <summary>
-        /// NaN 速度清零
+        /// NaN 或无穷大速度清零
         /// </summary>
         /// <param name="velocity">输入速度</param>
         /// <returns>合法速度</returns>
         public static Vector3 SanitizeVelocity(Vector3 velocity)
         {
-            if (float.IsNaN(velocity.x) || float.IsNaN(velocity.y) || float.IsNaN(velocity.z))
+            if (IsInvalidFloat(velocity.x) || IsInvalidFloat(velocity.y) || IsInvalidFloat(velocity.z))
             {
                 return Vector3.zero;
             }
 
             return velocity;
+        }
+
+        /// <summary>
+        /// 检查浮点数是否为 NaN 或无穷大
+        /// </summary>
+        /// <param name="value">输入值</param>
+        /// <returns>是否非法</returns>
+        private static bool IsInvalidFloat(float value)
+        {
+            return float.IsNaN(value) || float.IsInfinity(value);
         }
 
         /// <summary>
