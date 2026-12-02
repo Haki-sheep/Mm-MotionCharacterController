@@ -1,7 +1,6 @@
 namespace KinematicCharacterController
 {
     using System;
-    using Sirenix.OdinInspector;
     using UnityEngine;
 
     /// <summary>

@@ -1,7 +1,6 @@
 
 using System;
 using System.ComponentModel;
-using Sirenix.OdinInspector;
 using UnityEngine;
 
 namespace KinematicCharacterController
@@ -18,11 +17,8 @@ namespace KinematicCharacterController
         /// </summary>
         public enum RigidbodyInteractionType
         {
-            [LabelText("无交互")]
             None, 
-            [LabelText("运动学的(霸体刚体)")]
             Kinematic, 
-            [LabelText("模拟动态刚体")]
             SimulatedDynamic, 
         }
 
@@ -31,11 +27,8 @@ namespace KinematicCharacterController
         /// </summary>
         public enum StepHandlingMethod
         {
-            [LabelText("无处理")]
             None,
-            [LabelText("标准处理")]
             Standard,
-            [LabelText("额外处理")]
             Extra
         }
 
@@ -44,13 +37,9 @@ namespace KinematicCharacterController
         /// </summary>
         public enum MovementSweepState
         {
-            [LabelText("初始状态")]
             Initial,// Q:初始状态是指?
-            [LabelText("第一次碰撞后")]
             AfterFirstHit,
-            [LabelText("发现阻挡斜坡")]
             FoundBlockingCrease,
-            [LabelText("发现阻挡角落")]
             FoundBlockingCorner,
         }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Sirenix.OdinInspector;
 using UnityEngine;
 
 namespace KinematicCharacterController
@@ -31,7 +30,6 @@ namespace KinematicCharacterController
         /// <summary>
         /// The mover's Rigidbody
         /// </summary>
-        [ReadOnly]
         public Rigidbody Rigidbody;
 
         /// <summary>

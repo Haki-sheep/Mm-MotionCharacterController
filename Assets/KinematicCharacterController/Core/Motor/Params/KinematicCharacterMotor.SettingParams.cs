@@ -1,7 +1,6 @@
 
 namespace KinematicCharacterController
 {
-    using Sirenix.OdinInspector;
     using UnityEngine;
 
     /// <summary>
@@ -14,7 +13,6 @@ namespace KinematicCharacterController
         /// 负责管理角色碰撞及移动解决的组件
         /// 
         [Header("Components/ 组件")] 
-        [ReadOnly]
         public CapsuleCollider Capsule;
 
         [Header("Capsule Settings/ 胶囊体设置")]
